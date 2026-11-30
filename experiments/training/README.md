@@ -77,6 +77,16 @@ Every run first re-checks the package: file hashes, per-view manifests, buggy-so
 hashes, identical candidate sets across views, and labels pointing at existing
 candidates. A changed byte or a bad label join stops the run.
 
+New Hermes handoffs use `rtlprobe-training-view-1` for every target. The shared
+exporter in `export_package.py` reads separately bound, approved evidence views
+and writes a fresh package. It preserves the saved candidate IDs and buggy RTL
+bytes. The checker file contains the observed failure text, checker sources,
+and a kind such as an assertion or payload mismatch. Waveform views explicitly
+mark timed or startup evidence. Startup cases retain the initial dump and have
+unavailable timed features. The loader also accepts the original starter format.
+Shared packages begin as development data. The dataset owner must provide
+eligible group records and a frozen manifest before reporting held-out metrics.
+
 **Split manifest** (needed for held-out mode; issued by the dataset owner):
 
 ```json

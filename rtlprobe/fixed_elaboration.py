@@ -71,7 +71,9 @@ class FixedElaboration:
         if kind(node.left) != 'SystemName':
             return False
         name = str(node.left).strip()
-        if name == '$clog2':
+        # These built-ins are pure expressions; their argument dependencies
+        # are already tracked by the source graph.
+        if name in {'$clog2', '$signed', '$unsigned'}:
             return True
         if name in {'$error', '$finish'}:
             parent = node.parent

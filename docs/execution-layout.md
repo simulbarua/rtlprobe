@@ -43,6 +43,19 @@ source coordinates, approved operators, test/configuration, and resource policy.
 manifests and acceptance receipts without fresh execution. `audit CASE_DIRECTORY`
 re-parses saved logs and verifies the actual source/executable/patch evidence.
 
+Cases using `mutation-validation-v2` can reuse the qualified original PASS
+when the manifest selects a shared test suite. Reuse verifies the exact input
+fingerprint, source snapshot, executable and checker evidence. A manifest
+with multiple admitted tests defaults to test-specific validation. Set
+`"test_scope": "test_specific"` when each case must build and pass the
+original with its selected test, or `"test_scope": "shared"` when the selected
+test runs the shared suite. In either mode, the selected test must be qualified.
+
+When the mutant fails functionally, the runner requires two consistent failures
+in fresh processes, with a third run when the proposal specifies a reason. The
+runner checks that reversing the patch restores the original source and verifies
+a fresh PASS after rebuilding. Older case bundles retain their recorded policy.
+
 `RTLPROBE_DATA_ROOT` is set before imports by the script. Code/schema/registry and
 Python dependency pins resolve from the code repository; source checkouts, mutable
 dossiers, plans, state, and outputs resolve from the selected data root. The script
