@@ -24,6 +24,29 @@ class CommandTreeTests(unittest.TestCase):
             reserve_attempt(self.root, 'key', 'fp', lambda: self.out)
         self.directory = self.out/'commands'/'fixture'
 
+    @unittest.skipUnless(sys.platform == 'linux', 'requires Linux subreaper support')
+    def test_guard_time_does_not_consume_child_timeout(self):
+        import time
+        from types import SimpleNamespace
+        delay = 0
+
+        class DelayedCheck:
+            def __call__(self):
+                return True
+
+            def before_command(self, name, command, cwd, timeout):
+                nonlocal delay
+                delay += 60
+                return True
+
+        runner = Runner(self.out, dict(campaign_seconds=None,cpu_seconds=None,disk_bytes=200000),
+                        execution_guard=DelayedCheck(), supervise_tree=True)
+        with patch.object(evidence, 'time', SimpleNamespace(monotonic=lambda: time.monotonic()+delay)):
+            result = runner.run('fixture', [sys.executable, '-c', 'import time; time.sleep(0.2)'], self.root, 10)
+        self.assertEqual(result['returncode'], 0)
+        self.assertFalse(result['timed_out'])
+        self.assertEqual(command_tree.exit_receipt(self.directory)[0], 0)
+
     def test_legacy_start_without_pid_stays_blocked(self):
         save(self.directory/'started.json', {'id': 'fixture'})
         with workspace_lock(self.root), self.assertRaisesRegex(RuntimeError, 'never recorded'):
