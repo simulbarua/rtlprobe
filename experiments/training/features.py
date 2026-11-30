@@ -16,6 +16,7 @@ from collections import defaultdict, deque
 import numpy as np
 
 from embed import cosine
+from evidence_format import checker_input
 
 FEATURE_VERSION = "rtlprobe-baseline-features-v2"   # v2: + graph_register_depth, graph_is_register
 
@@ -66,8 +67,7 @@ def resolve_anchor(view):
     verdict and the buggy RTL, both present in every condition."""
     common, checker = view.json("common.json"), view.json("checker.json")
     top = common["configuration"]["top"]
-    widths = {len(c["actual"]) * 4 for c in checker["verdict"].get("signature", [])
-              if isinstance(c.get("actual"), str) and re.fullmatch(r"[0-9a-fA-F]+", c["actual"])}
+    _, widths = checker_input(checker)
     names = set()
     for path in common["configuration"]["rtl"]:
         src = view.source(path)
@@ -94,7 +94,7 @@ def build(view, encoder, condition):
     groups = CONDITION_GROUPS[condition]
     cands = view.candidates
     n = len(cands)
-    log = view.json("checker.json")["plain_buggy_log"]["stdout"]
+    log, _ = checker_input(view.json("checker.json"))
     log_ids = idents(log)
     anchors = resolve_anchor(view)
     rows = [{"sample_id": view.sample_id, "candidate_id": c["candidate_id"], "condition": condition,
@@ -181,7 +181,10 @@ def build(view, encoder, condition):
                 r["module_dist"] = math.nan
 
     # ---- waveform (C2, C4): buggy failure window; candidate -> signals by LHS names
-    if "waveform" in groups:
+    if "waveform" in groups and view.manifest.get("waveform_kind") == "startup":
+        for r in rows:
+            r["wave_available"] = 0.0
+    elif "waveform" in groups:
         tr = view.json("waveform/trace.json")
         released = tr["reset"]["released_tick"] if tr["reset"]["status"] == "observed" else None
         win = next(w for w in tr["windows"] if w["window"]["kind"] == "reset_to_first_failure")

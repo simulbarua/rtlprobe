@@ -19,7 +19,8 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 
-CONDITIONS = ("C0", "C1", "C2", "C3", "C4", "M")
+from evidence_format import (CONDITIONS, SCHEMA, STANDARD_SOURCE, WAVE_VIEWS, check_aligned_trace,
+                             check_manifest, checker_input, waveform_kind)
 
 
 class PackageError(ValueError):
@@ -136,8 +137,20 @@ def validate_package(root):
             folder = _inside(root, info["path"])
             _require(_sha(folder / "manifest.json") == info["manifest_sha256"], f"{sid}/{cond}: manifest hash")
             m = _json(folder / "manifest.json")
+            _require(m["schema_version"] in {SCHEMA, STANDARD_SOURCE}, f"{sid}/{cond}: unsupported view format")
             _require(m["condition"] == cond and m["neutral_id"] == sid, f"{sid}/{cond}: wrong sample/condition")
             _require(m["ready"] and not m["missing"], f"{sid}/{cond}: incomplete export")
+            if m["schema_version"] == SCHEMA:
+                check_manifest(m)
+                common = _json(folder / "common.json")
+                _require(set(common["configuration"]["rtl"]) == set(m["source_hashes"]),
+                         f"{sid}/{cond}: configuration source set differs")
+                checker_input(_json(folder / "checker.json"))
+                if cond in WAVE_VIEWS:
+                    kind = waveform_kind(_json(folder / "raw/windows.json"))
+                    _require(m["waveform_kind"] == s["waveform_kind"] == kind, f"{sid}/{cond}: waveform kind differs")
+                if cond in {"C2", "C4"}:
+                    check_aligned_trace(_json(folder / "waveform/trace.json"), kind)
             observed = {p.relative_to(folder).as_posix(): _sha(p) for p in folder.rglob("*")
                         if p.is_file() and p != folder / "manifest.json"}
             _require(observed == m["files"], f"{sid}/{cond}: export contents differ from manifest")
@@ -147,8 +160,13 @@ def validate_package(root):
         ref = inventories["C4"]
         for cond in CONDITIONS:
             _require(inventories[cond] == ref, f"{sid}: candidate universe differs in {cond}")
-            for k in ("source_hashes", "buggy_snapshot_sha256", "candidate_inventory_id", "evidence_binding_sha256"):
+            for k in ("schema_version", "source_hashes", "buggy_snapshot_sha256",
+                      "candidate_inventory_id", "evidence_binding_sha256"):
                 _require(manifests[cond][k] == manifests["C4"][k], f"{sid}: {k} differs in {cond}")
+            for name in ("common.json", "checker.json"):
+                _require(manifests[cond]["files"][name] == manifests["C4"]["files"][name],
+                         f"{sid}: common evidence differs in {cond}")
+        _require(manifests["C4"]["source_hashes"] == ref["source_hashes"], f"{sid}: candidate source map differs")
         cands = ref["candidates"]
         by_id = {c["candidate_id"]: c for c in cands}
         _require(len(by_id) == len(cands) == s["candidate_count"], f"{sid}: candidate count/duplicates")
